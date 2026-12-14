@@ -27,10 +27,16 @@ const settingService = {
 			return c.get('setting')
 		}
 
-		const setting = await c.env.kv.get(KvConst.SETTING, { type: 'json' });
+		let setting = await c.env.kv.get(KvConst.SETTING, { type: 'json' });
 
 		if (!setting) {
 			throw new BizError('数据库未初始化 Database not initialized.');
+		}
+
+		// Refresh pre-3.6 settings after the D1 migration, without rerunning admin setup.
+		if (setting.loginVerifyCount == null && c.set && c.get) {
+			await this.refresh(c);
+			setting = c.get('setting');
 		}
 
 		let domainList = c.env.domain;
