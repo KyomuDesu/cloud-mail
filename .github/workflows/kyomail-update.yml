@@ -1,0 +1,48 @@
+name: Kyomail updates
+on:
+  schedule:
+    - cron: '17 19 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: kyomail-updates
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      tree: ${{ steps.update.outputs.tree }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/kyomail-update.sh
+      - if: steps.update.outputs.tree
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - if: steps.update.outputs.tree
+        run: |
+          npm install --global pnpm@11.25.0
+          pnpm --dir mail-vue install --frozen-lockfile --ignore-scripts
+          pnpm --dir mail-vue run build
+          cd mail-worker
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm exec wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker"
+  publish:
+    needs: check
+    if: needs.check.outputs.tree
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVED_TREE: ${{ needs.check.outputs.tree }}
+        run: bash .github/kyomail-update.sh
